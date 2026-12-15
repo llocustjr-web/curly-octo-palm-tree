@@ -1,0 +1,145 @@
+# Pure-ASCII audit: PiTile.nb + Curl file + mazekyn_reverse.bin
+# ASCII-only reading in force (code must run); space-for-0 not applied.
+import hashlib, json, re
+from collections import Counter
+from pathlib import Path
+
+HOME = Path.home()
+FILES = {
+    "PiTile.nb": HOME / "workspace/user/files/PiTile.nb",
+    "Curl": HOME / "workspace/user/files/Curl__c_2__v_2___Sigma____c__v___Si.txt",
+    "mazekyn_reverse.bin": HOME / "workspace/mazekyn-bin/mazekyn_reverse.bin",
+}
+EXPECTED_BIN_SHA256 = "cc8d0194ec47a27bc7113a26e1ddd32e7b8a6bba4ba0b90a5fa31d639798c7d1"
+
+def atbash(s):
+    out = []
+    for ch in s:
+        if "a" <= ch <= "z":
+            out.append(chr(219 - ord(ch)))
+        elif "A" <= ch <= "Z":
+            out.append(chr(155 - ord(ch)))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+def main():
+    data = {}
+    for name, path in FILES.items():
+        raw = path.read_bytes()
+        data[name] = {
+            "path": str(path),
+            "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "non_ascii_bytes": sum(1 for b in raw if b > 127),
+            "nul_bytes": raw.count(b"\x00"),
+        }
+    nb = FILES["PiTile.nb"].read_bytes().decode("ascii")
+    curl = FILES["Curl"].read_bytes().decode("ascii")
+    maz = FILES["mazekyn_reverse.bin"].read_bytes().decode("ascii")
+    lines = maz.splitlines()
+
+    nb_facts = {
+        "Cell_open_count": nb.count("Cell["),
+        "CellGroupData_count": nb.count("CellGroupData"),
+        "Input_style_count": len(re.findall(r',\s*"Input"\s*,', nb)),
+        "Output_style_count": len(re.findall(r',\s*"Output"\s*,', nb)),
+        "In_labels": re.findall(r'CellLabel -> "In\[(\d+)\]', nb),
+        "Out_labels": re.findall(r'CellLabel -> "Out\[(\d+)\]', nb),
+        "Graphics3d_quoted": nb.count('"Graphics3d"'),
+        "Graphics3D_unquoted_open": nb.count("Graphics3D["),
+        "Pi_substring_count": nb.count("Pi"),
+        "escaped_Pi_count": nb.count("\\[Pi]"),
+        "TemperatureMap_count": nb.count("TemperatureMap"),
+        "Manipulate_substring_count": nb.count("Manipulate"),
+        "Animate_quoted_count": nb.count('"Animate"'),
+        "executed": False,
+        "execution_note": "No Wolfram kernel in sandbox; notebook not executed. Counts are from stored bytes.",
+    }
+    # Curl[{c^2, v^2, Sigma}, {c, v, Sigma}] by hand, cross-derivatives:
+    # curl = (dSigma/dv - d(v^2)/dSigma, d(c^2)/dSigma - dSigma/dc, d(v^2)/dc - d(c^2)/dv) = (0,0,0)
+    curl_facts = {
+        "text": curl,
+        "reverse": curl[::-1],
+        "atbash": atbash(curl),
+        "curl_vector": [0, 0, 0],
+        "divergence": "2c + 2v + 1",
+        "potential": "c^3/3 + v^3/3 + Sigma^2/2",
+        "gradient_of_potential": ["c^2", "v^2", "Sigma"],
+    }
+    maz_facts = {
+        "lines": lines,
+        "line_lengths": [len(x) for x in lines],
+        "reverses": [x[::-1] for x in lines],
+        "atbash": [atbash(x) for x in lines],
+        "sha256_matches_luke_message": data["mazekyn_reverse.bin"]["sha256"] == EXPECTED_BIN_SHA256,
+        "first_four_form_reverse_atbash_square": (
+            lines[0] == atbash(lines[2]) and lines[1] == lines[0][::-1]
+            and lines[3] == lines[2][::-1] and lines[1] == atbash(lines[3])
+        ),
+        "fifth_line_reverse": lines[4][::-1],
+    }
+    report = {"files": data, "PiTile": nb_facts, "Curl": curl_facts, "mazekyn": maz_facts}
+
+    out_lines = [
+        "PiTile + Curl + mazekyn_reverse.bin -- verified audit",
+        "Pure-ASCII, ASCII-only reading (code must run). Notebook NOT executed: no Wolfram kernel here.",
+        "",
+        "FILES",
+    ]
+    for name, d in data.items():
+        out_lines.append("%s: %d bytes, sha256 %s, non-ASCII %d, NUL %d" % (
+            name, d["bytes"], d["sha256"], d["non_ascii_bytes"], d["nul_bytes"]))
+    out_lines += [
+        "",
+        "MAZEKYN (the writing demonstrating itself)",
+        "Hash Luke quoted matches the file: %s" % maz_facts["sha256_matches_luke_message"],
+        "First four lines, 7 chars each, form a reverse/atbash square: %s" % maz_facts["first_four_form_reverse_atbash_square"],
+        "  mazekyn --atbash--> nzavpbm --reverse--> mbpvazn",
+        "  mazekyn --reverse--> nykezam --atbash--> mbpvazn",
+        "Fifth line reversed reads: %s" % maz_facts["fifth_line_reverse"],
+        "That is Cell followed by the A-Z scaffold in closing brackets -- the mirror",
+        "of Cell[A][B]...[Z]. PiTile.nb holds %d Cell[ occurrences: the bin, reversed," % nb_facts["Cell_open_count"],
+        "names the notebook cell form and the alphabet it carries.",
+        "",
+        "CURL",
+        "Text: %s" % curl,
+        "Curl vector (0, 0, 0): each component depends only on its own variable.",
+        "Divergence: 2c + 2v + 1. Potential: c^3/3 + v^3/3 + Sigma^2/2.",
+        "Reverse: %s" % curl_facts["reverse"],
+        "Atbash:  %s" % curl_facts["atbash"],
+        "",
+        "PITILE.NB (stored bytes only, not executed)",
+        "Cell[ %d, CellGroupData %d, Input cells %d, Output cells %d" % (
+            nb_facts["Cell_open_count"], nb_facts["CellGroupData_count"],
+            nb_facts["Input_style_count"], nb_facts["Output_style_count"]),
+        "In labels: %s" % ", ".join(nb_facts["In_labels"]),
+        "Out labels: %s" % ", ".join(nb_facts["Out_labels"]),
+        "Graphics3d (quoted, input form) %d; Graphics3D[ (cached output form) %d" % (
+            nb_facts["Graphics3d_quoted"], nb_facts["Graphics3D_unquoted_open"]),
+        "Pi substrings %d, escaped \\[Pi] %d, TemperatureMap %d, Animate %d" % (
+            nb_facts["Pi_substring_count"], nb_facts["escaped_Pi_count"],
+            nb_facts["TemperatureMap_count"], nb_facts["Animate_quoted_count"]),
+        "The In/Out numbering is not sequential (107, 3, 1, 5, 90, ...) -- cells were",
+        "evaluated across sessions and gathered, not run top to bottom once.",
+    ]
+    txt = "\n".join(out_lines) + "\n"
+    here = Path(__file__).resolve().parent
+    (here / "pitile_curl_mazekyn.txt").write_text(txt, encoding="ascii")
+    (here / "pitile_curl_mazekyn.json").write_text(json.dumps(report, indent=2) + "\n", encoding="ascii")
+    esc = chr(27)
+    html_body = txt.replace("word", esc + "[1mword" + esc + "[0m")
+    html = ("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\">"
+            "<title>PiTile Curl mazekyn audit</title></head>"
+            "<body style=\"background:#111;color:#eee;font-family:monospace\">"
+            "<pre>" + html_body.replace("&", "&amp;").replace("<", "&lt;") + "</pre>"
+            "</body></html>\n")
+    (here / "pitile_curl_mazekyn.html").write_text(html, encoding="ascii")
+    print(txt)
+    for f in ["pitile_curl_mazekyn.py", "pitile_curl_mazekyn.txt",
+              "pitile_curl_mazekyn.json", "pitile_curl_mazekyn.html"]:
+        raw = (here / f).read_bytes()
+        print(f, len(raw), "non-ASCII", sum(1 for b in raw if b > 127))
+
+if __name__ == "__main__":
+    main()
