@@ -1,0 +1,107 @@
+#include <assert.h>
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "unified_transform_report.h"
+
+static void verify_combined_sheet_record(const CombinedSheetDescriptor *rec) {
+    assert(rec != NULL);
+    assert(rec->sheet_name != NULL);
+    assert(strcmp(rec->sheet_name, COMBINED_SHEET_NAME) == 0);
+
+    assert(rec->chat_messages + rec->docx_paragraphs == rec->total_rows);
+    assert(rec->total_rows == 6770U);
+    assert(rec->chat_messages == 6687U);
+    assert(rec->docx_paragraphs == 83U);
+
+    assert(rec->even_byte_length + rec->odd_byte_length == rec->byte_length);
+    assert(rec->byte_length == 4466947U);
+    assert(rec->even_byte_length == (rec->byte_length + 1U) / 2U);
+    assert(rec->odd_byte_length == rec->byte_length / 2U);
+
+    assert(rec->encoding != NULL);
+    assert(strcmp(rec->encoding, COMBINED_SHEET_ENCODING) == 0);
+
+    assert(rec->sha256_hex != NULL);
+    size_t sha_len = strlen(rec->sha256_hex);
+    assert(sha_len == 64U);
+    for (size_t i = 0; i < sha_len; ++i) {
+        unsigned char ch = (unsigned char)rec->sha256_hex[i];
+        assert(isxdigit(ch));
+    }
+}
+
+static void verify_siddiqui_and_entities(void) {
+    assert(SIDDIQUI_SCRIPT_COUNT == 6U);
+    for (size_t i = 0; i < SIDDIQUI_SCRIPT_COUNT; ++i) {
+        const SiddiquiScriptDescriptor *s = &SIDDIQUI_SCRIPT_DESCRIPTORS[i];
+        assert(s->script_name != NULL);
+        assert(s->utf8_text != NULL);
+        assert(s->sha256_hex != NULL);
+        assert(strlen(s->sha256_hex) == 64U);
+        assert(s->even_byte_length + s->odd_byte_length == s->utf8_byte_length);
+
+        size_t line_bytes_sum = 0U;
+        size_t line_even_sum = 0U;
+        size_t line_odd_sum = 0U;
+        for (size_t l = 0; l < SIDDIQUI_LINE_COUNT; ++l) {
+            const LineDescriptor *ld = &s->lines[l];
+            assert(ld->even_byte_length + ld->odd_byte_length == ld->utf8_byte_length);
+            line_bytes_sum += ld->utf8_byte_length;
+            line_even_sum += ld->even_byte_length;
+            line_odd_sum += ld->odd_byte_length;
+        }
+        /* Account for 3 '\n' separator bytes across the 4 lines */
+        assert(line_bytes_sum + (SIDDIQUI_LINE_COUNT - 1U) == s->utf8_byte_length);
+        assert(line_even_sum + line_odd_sum == line_bytes_sum);
+    }
+
+    assert(ENTITY_VARIANT_ENTRY_COUNT > 0U);
+    for (size_t i = 0; i < ENTITY_VARIANT_ENTRY_COUNT; ++i) {
+        const EntityVariantDescriptor *e = &ENTITY_VARIANT_DESCRIPTORS[i];
+        assert(e->entity_name != NULL);
+        assert(e->variant_name != NULL);
+        assert(e->utf8_text != NULL);
+        assert(e->sha256_hex != NULL);
+        assert(strlen(e->sha256_hex) == 64U);
+        assert(e->even_byte_length + e->odd_byte_length == e->utf8_byte_length);
+    }
+
+    assert(HEBREW_BIJECTION_27_COUNT == 27U);
+}
+
+static void verify_constants_and_ldbl(void) {
+    assert(DUAL_LANDING_SHARED_SYMBOL == 'O');
+    assert(DUAL_LANDING_ATBASH_FROM == 'L');
+    assert(DUAL_LANDING_MIRROR_FROM == '0');
+    assert(TRANSFORM_POUND_DECIMAL_CODEPOINT == 163);
+    assert(TRANSFORM_PENCE_ASCII_CHAR == 'p');
+    assert(TRANSFORM_PENCE_ASCII_DECIMAL == 112);
+    assert(strlen(JSON_REPORT_SHA256) == 64U);
+    assert(JSON_REPORT_BYTE_LENGTH > 0U);
+
+    assert(MACOS_LDBL_SPEC.ldbl_mant_dig == 113);
+    assert(MACOS_LDBL_SPEC.ldbl_true_min > 0.0L);
+    assert(MACOS_LDBL_SPEC.ldbl_min > MACOS_LDBL_SPEC.ldbl_true_min);
+    assert(MACOS_LDBL_SPEC.ldbl_max > MACOS_LDBL_SPEC.ldbl_min);
+    assert(MACOS_LDBL_SPEC.ldbl_epsilon > 0.0L);
+}
+
+int main(void) {
+    verify_constants_and_ldbl();
+    verify_combined_sheet_record(&COMBINED_SHEET_RECORD);
+    verify_siddiqui_and_entities();
+
+    printf(
+        "OK: COMBINED_SHEET_RECORD verified (rows=%zu + %zu = %zu, bytes=%zu [even=%zu, odd=%zu], sha256=%s)\n",
+        COMBINED_SHEET_RECORD.chat_messages,
+        COMBINED_SHEET_RECORD.docx_paragraphs,
+        COMBINED_SHEET_RECORD.total_rows,
+        COMBINED_SHEET_RECORD.byte_length,
+        COMBINED_SHEET_RECORD.even_byte_length,
+        COMBINED_SHEET_RECORD.odd_byte_length,
+        COMBINED_SHEET_RECORD.sha256_hex
+    );
+    return 0;
+}
