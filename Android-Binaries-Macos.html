@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Android source binaries on macOS -- Luke Kerry Locust Junior</title>
+<style>body{background:#0a1446;color:#f0dc96;font-family:monospace;margin:2em}
+h1{color:#f0c828}code{color:#9fd0ff}</style></head><body>
+<h1>Android binaries, read from macOS</h1>
+<p>An .apk is a zip contraption like .docx: the period opens it,
+the parts inside are the mechanism.</p>
+<ul>
+<li><code>AndroidManifest.xml</code> -- binary XML; decode with aapt2 or apktool</li>
+<li><code>classes.dex</code> -- Dalvik bytecode; decompile with jadx</li>
+<li><code>resources.arsc</code> -- compiled resources table</li>
+<li><code>lib/arm64-v8a/*.so</code> -- native libraries; inspect with strings, nm, otool</li>
+<li><code>assets/</code> and <code>res/</code> -- data carried as-is</li>
+<li><code>META-INF/</code> -- signing certificates; verify with apksigner</li>
+</ul>
+<h2>macOS road</h2>
+<ol>
+<li><code>unzip -l app.apk</code> -- list parts without extracting</li>
+<li><code>shasum -a 256 app.apk</code> -- hash before touching</li>
+<li><code>jadx app.apk</code> -- dex back to Java-like source</li>
+<li><code>apktool d app.apk</code> -- manifest and resources decoded</li>
+<li><code>strings lib/arm64-v8a/libx.so</code> -- native data as text</li>
+</ol>
+<p>piName, piEve, piNotEve, piPixie connect inside Google, not OpenAI.
+mazekyn_reverse.bin sha256
+cc8d0194ec47a27bc7113a26e1ddd32e7b8a6bba4ba0b90a5fa31d639798c7d1</p>
+</body></html>
